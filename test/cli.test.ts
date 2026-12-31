@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {readdirSync, readFileSync} from 'node:fs'
+import {linkSync, readdirSync, readFileSync} from 'node:fs'
 import path from 'node:path'
 import {test} from 'node:test'
 
@@ -157,6 +157,124 @@ test('render refuses inputs that would overwrite each other', () => {
 		/^pele: a\.mmd and a\.mermaid would both write out\/a\.svg\n/u,
 	)
 	assert.deepEqual(readdirSync(cwd).toSorted(), ['a.mermaid', 'a.mmd'])
+})
+
+test('rejects duplicate output paths even when one diagram is invalid', () => {
+	const cwd = workspace({'a.mmd': 'info', 'a.mermaid': 'invalid'})
+	const {code, stderr} = pele(['render', 'a.mmd', 'a.mermaid'], {cwd})
+	assert.equal(code, 2)
+	assert.match(stderr, /would both write a\.svg/u)
+	assert.deepEqual(readdirSync(cwd).toSorted(), ['a.mermaid', 'a.mmd'])
+})
+
+test('Markdown without diagrams is copied unchanged', () => {
+	const input = '# Plain\r\n\r\nNo diagrams.\r\n'
+	const cwd = workspace({'guide.md': input})
+	const {code, stdout, stderr} = pele(
+		['render', 'guide.md', '--markdown-out', 'out.md'],
+		{cwd},
+	)
+	assert.equal(code, 0)
+	assert.equal(stderr, '')
+	assert.equal(stdout, 'out.md\n')
+	assert.equal(readFileSync(path.join(cwd, 'out.md'), 'utf8'), input)
+})
+
+test('an unclosed quoted fence ends with the quote and keeps the image inside it', () => {
+	const cwd = workspace({'guide.md': '> > ~~~mermaid\n>> info\nOutside\n'})
+	const {code, stderr} = pele(
+		['render', 'guide.md', '--markdown-out', 'out.md'],
+		{cwd},
+	)
+	assert.equal(code, 0)
+	assert.equal(stderr, '')
+	assert.equal(
+		readFileSync(path.join(cwd, 'out.md'), 'utf8'),
+		'> > ![info diagram](guide-1.svg)\nOutside\n',
+	)
+	assert.equal(readFileSync(path.join(cwd, 'guide-1.mmd'), 'utf8'), 'info\n')
+})
+
+test('rejects a Markdown copy that would overwrite a generated file', () => {
+	const cwd = workspace({'guide.md': '```mermaid\ninfo\n```\n'})
+	for (const extension of ['svg', 'mmd']) {
+		const target = path.join(cwd, `guide-1.${extension}`)
+		const {code, stdout, stderr} = pele(
+			['render', 'guide.md', '--markdown-out', target],
+			{cwd},
+		)
+		assert.equal(code, 2)
+		assert.equal(stdout, '')
+		assert.match(stderr, /^pele: .*would both write /u)
+		assert.deepEqual(readdirSync(cwd), ['guide.md'])
+	}
+})
+
+test('a Markdown copy cannot replace the rendering config or stylesheet', () => {
+	const files = {
+		'guide.md': '~~~mermaid\ninfo\n~~~\n',
+		'theme.json': '{}',
+		'theme.css': '.pele{}',
+	}
+	const cwd = workspace(files)
+	for (const [flag, file] of [
+		['--config', 'theme.json'],
+		['--css', 'theme.css'],
+	] as const) {
+		const {code, stdout, stderr} = pele(
+			['render', 'guide.md', flag, file, '--markdown-out', file],
+			{cwd},
+		)
+		assert.equal(code, 2)
+		assert.equal(stdout, '')
+		assert.match(stderr, /would overwrite/u)
+		assert.equal(readFileSync(path.join(cwd, file), 'utf8'), files[file])
+		assert.deepEqual(readdirSync(cwd).toSorted(), Object.keys(files).toSorted())
+	}
+})
+
+test('a hard link cannot overwrite the Markdown input', () => {
+	const source = '~~~mermaid\ninfo\n~~~\n'
+	const cwd = workspace({'guide.md': source})
+	const input = path.join(cwd, 'guide.md')
+	linkSync(input, path.join(cwd, 'copy.md'))
+	const {code, stdout, stderr} = pele(
+		['render', 'guide.md', '--markdown-out', 'copy.md'],
+		{cwd},
+	)
+	assert.equal(code, 2)
+	assert.equal(stdout, '')
+	assert.match(stderr, /would overwrite an input file/u)
+	assert.equal(readFileSync(input, 'utf8'), source)
+})
+
+test('reports output directory and write errors as file errors', () => {
+	const cwd = workspace({'a.mmd': 'info', out: 'file', 'a.svg/child': ''})
+	for (const args of [['-o', 'out'], []]) {
+		const {code, stdout, stderr} = pele(['render', 'a.mmd', ...args], {cwd})
+		assert.equal(code, 2)
+		assert.equal(stdout, '')
+		assert.match(
+			stderr,
+			/^pele: .+(?:out|a\.svg).*\nRun "pele --help" for usage\.\n$/u,
+		)
+	}
+})
+
+test('numbers ID prefixes across files and Markdown blocks', () => {
+	const source = 'sankey\nA,B,3\n'
+	const block = ['```mermaid', source, '```\n'].join('\n')
+	const cwd = workspace({'a.mmd': source, 'b.md': block + block})
+	const {code, stderr} = pele(
+		['render', 'a.mmd', 'b.md', '--id-prefix', 'chart'],
+		{cwd},
+	)
+	assert.equal(code, 0)
+	assert.equal(stderr, '')
+	for (const [index, file] of ['a.svg', 'b-1.svg', 'b-2.svg'].entries()) {
+		const svg = readFileSync(path.join(cwd, file), 'utf8')
+		assert.ok(svg.includes(`id="chart-${index + 1}-sankey-`))
+	}
 })
 
 test('invalid arguments exit 2 without rendering', () => {

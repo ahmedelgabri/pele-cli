@@ -27,6 +27,7 @@ function imageLine(
 		.relative(path.dirname(markdownFile), svgFile)
 		.split(path.sep)
 		.join('/')
+		.replaceAll(/[?#%<>\\&:\r\n]/gu, encodeURIComponent)
 	// CommonMark link destinations with spaces or parentheses need <...>.
 	const destination = /[\s()]/u.test(relative) ? `<${relative}>` : relative
 	return `${indent}![${alt}](${destination})`

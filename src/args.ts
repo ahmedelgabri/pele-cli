@@ -1,6 +1,6 @@
 import {parseArgs} from 'node:util'
 
-import type {RenderOptions} from 'pele'
+import type {MonospacePart, RenderOptions} from 'pele'
 
 import {FORMATS} from './report.ts'
 import type {Format} from './report.ts'
@@ -11,10 +11,12 @@ import {describeError, UsageError} from './usage-error.ts'
 // Pele's RenderOptions, used by check and render.
 const RENDER_OPTIONS = {
 	'auto-direction': {type: 'boolean'},
+	config: {type: 'string'},
 	'direction-breakpoint': {type: 'string'},
 	'font-family': {type: 'string'},
 	'font-family-mono': {type: 'string'},
 	'font-size': {type: 'string'},
+	'id-prefix': {type: 'string'},
 	'image-schemes': {type: 'string'},
 	images: {type: 'boolean'},
 	limit: {type: 'string'},
@@ -23,6 +25,7 @@ const RENDER_OPTIONS = {
 	links: {type: 'boolean'},
 	'max-edges': {type: 'string'},
 	'max-width': {type: 'string'},
+	monospace: {type: 'string'},
 	now: {type: 'string'},
 	'output-limit': {type: 'string'},
 	padding: {type: 'string'},
@@ -120,12 +123,53 @@ function date(value: string | undefined): Date | undefined {
 	return parsed
 }
 
-function renderOptions(flags: Flags): RenderOptions {
-	const options: Omit<
-		Unset<RenderOptions>,
-		'config' | 'icons' | 'idPrefix' | 'measurer'
-	> = {
+const MONOSPACE_PARTS = ['members', 'attributes', 'files', 'messages'] as const
+
+function monospace(value: string | undefined): MonospacePart[] | undefined {
+	return value
+		?.split(',')
+		.map((part) => oneOf('monospace', part.trim(), MONOSPACE_PARTS))
+}
+
+function idPrefix(value: string | undefined): string | undefined {
+	// Pele only emits Sankey gradients for prefixes using these characters.
+	if (value !== undefined && !/^[\w-]+$/u.test(value)) {
+		throw new UsageError(
+			'--id-prefix must use ASCII letters, digits, underscores or hyphens',
+		)
+	}
+	return value
+}
+
+type Config = NonNullable<RenderOptions['config']>
+
+function isConfig(value: unknown): value is Config {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function readConfig(
+	file: string | undefined,
+): Promise<Config | undefined> {
+	if (file === undefined) {
+		return undefined
+	}
+	const source = await readInputFile(file)
+	let config: unknown
+	try {
+		config = JSON.parse(source)
+	} catch (error) {
+		throw new UsageError(`--config ${file}: ${describeError(error)}`)
+	}
+	if (!isConfig(config)) {
+		throw new UsageError(`--config ${file}: expected a JSON object`)
+	}
+	return config
+}
+
+async function renderOptions(flags: Flags): Promise<RenderOptions> {
+	const options: Omit<Unset<RenderOptions>, 'icons' | 'math' | 'measurer'> = {
 		autoDirection: flags['auto-direction'],
+		config: await readConfig(flags.config),
 		directionBreakpoint: number(
 			'direction-breakpoint',
 			flags['direction-breakpoint'],
@@ -134,6 +178,7 @@ function renderOptions(flags: Flags): RenderOptions {
 		fontFamily: flags['font-family'],
 		fontFamilyMono: flags['font-family-mono'],
 		fontSize: number('font-size', flags['font-size'], 1),
+		idPrefix: idPrefix(flags['id-prefix']),
 		imageSchemes: list(flags['image-schemes']),
 		images: flags.images,
 		limit: number('limit', flags.limit, 1),
@@ -142,6 +187,7 @@ function renderOptions(flags: Flags): RenderOptions {
 		links: flags.links,
 		maxEdges: number('max-edges', flags['max-edges'], 1),
 		maxWidth: number('max-width', flags['max-width'], 1),
+		monospace: monospace(flags.monospace),
 		now: date(flags.now),
 		outputLimit: number('output-limit', flags['output-limit'], 1),
 		padding: number('padding', flags.padding, 0),

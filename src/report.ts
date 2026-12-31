@@ -13,6 +13,7 @@ interface Problem {
 	readonly column: number | null
 	readonly code: PeleErrorCode
 	readonly type: PeleError['type']
+	readonly mermaidType: PeleError['mermaidType']
 	readonly message: string
 }
 
@@ -27,11 +28,13 @@ function toProblem(diagram: Diagram, error: Readonly<PeleError>): Problem {
 	const located = error.line > 0
 	// Without a position, a Markdown diagram still points at its opening fence.
 	const line = located ? diagram.lineOffset + error.line : diagram.lineOffset
+	const offset = diagram.block?.columnOffsets?.[error.line - 1] ?? 0
 	return {
 		code: error.code,
-		column: located ? error.column : null,
+		column: located ? error.column + offset : null,
 		file: diagram.file,
 		line: line > 0 ? line : null,
+		mermaidType: error.mermaidType,
 		message: error.message,
 		type: error.type,
 	}

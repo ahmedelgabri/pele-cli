@@ -31,7 +31,7 @@ test('--markdown-out replaces rendered diagrams with images and saves their sour
 
 	// The broken third block is reported and stays as code in the copy.
 	assert.equal(code, 1)
-	assert.match(stderr, /^guide\.md:20:1: syntax error in flowchart diagram\n/u)
+	assert.match(stderr, /^guide\.md:19:13: syntax error in flowchart diagram\n/u)
 	assert.equal(
 		stdout,
 		[

@@ -11,7 +11,7 @@ Commands:
 
 Inputs:
   .mmd .mermaid        One diagram per file
-  .md .markdown        Every \`\`\`mermaid code block
+  .md .markdown        Mermaid fences, including those inside blockquotes
   -  (or no files)     One diagram from stdin; render writes the SVG to stdout
 
 Output options (render only):
@@ -31,6 +31,9 @@ Reporting (check and render):
                        json is not available when rendering stdin to stdout
 
 Pele render options (check and render):
+  --config <file>              Mermaid configuration as a JSON object
+  --id-prefix <prefix>         SVG ID prefix (numbered for multiple diagrams)
+  --monospace <list>           Comma-separated: members, attributes, files, messages
   --max-width <px>             Available width; narrow widths rearrange the layout
   --no-auto-direction          Keep the source direction (needs --max-width)
   --direction-breakpoint <px>  Width below which layouts may turn vertical (640;

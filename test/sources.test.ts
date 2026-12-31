@@ -81,7 +81,7 @@ test('removes the indentation of an indented fence from its content', () => {
 
 	assert.deepEqual(extractFences(markdown), [
 		{
-			block: {end: 3, indent: '  ', start: 0},
+			block: {end: 3, indent: '  ', start: 0, columnOffsets: [2, 2]},
 			lineOffset: 1,
 			source: 'flowchart LR\n    A --> B',
 		},

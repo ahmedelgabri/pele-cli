@@ -63,6 +63,45 @@ test('GitHub Actions gets annotations by default, unless --format says otherwise
 	)
 })
 
+test('reports original columns after stripping variable indentation and quote markers', () => {
+	const cwd = workspace({
+		'doc.md': [
+			'  ~~~mermaid',
+			'  sequenceDiagram',
+			' ??? nope',
+			'  ~~~',
+			'> > ~~~mermaid',
+			'>> sequenceDiagram',
+			'> > ??? nope',
+			'> > ~~~',
+		].join('\n'),
+	})
+	const {code, stdout, stderr} = pele(['check', '--format', 'json', 'doc.md'], {
+		cwd,
+	})
+	assert.equal(code, 1)
+	assert.equal(stderr, '')
+	assert.partialDeepStrictEqual(JSON.parse(stdout), {
+		invalid: 2,
+		errors: [
+			{line: 3, column: 10},
+			{line: 7, column: 13},
+		],
+	})
+})
+
+test('JSON errors include the Mermaid type as well as the Pele type', () => {
+	const {code, stdout, stderr} = pele(['check', '--format', 'json'], {
+		cwd: workspace({}),
+		input: 'graph TD\n A[[x --> B',
+	})
+	assert.equal(code, 1)
+	assert.equal(stderr, '')
+	assert.partialDeepStrictEqual(JSON.parse(stdout), {
+		errors: [{type: 'flowchart', mermaidType: 'flowchart-v2'}],
+	})
+})
+
 test('--format json prints the whole result on stdout', () => {
 	const cwd = workspace({'doc.md': BROKEN_MARKDOWN, 'ok.mmd': 'info\n'})
 

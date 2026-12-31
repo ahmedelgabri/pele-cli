@@ -24,7 +24,7 @@
 			"type": null
 		},
 		{
-			"at": "errors.md:25:1",
+			"at": "errors.md:24:13",
 			"code": "syntax",
 			"type": "flowchart"
 		}

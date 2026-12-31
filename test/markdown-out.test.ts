@@ -37,6 +37,10 @@ test('links from the Markdown file to the SVG, keeping the block indent', () => 
 		'  ![pie diagram](../assets/guide-1.svg)',
 	)
 	assert.equal(
+		imageLine('guide.md', 'assets#1/a?b%20.svg', 'pie diagram', ''),
+		'![pie diagram](assets%231/a%3Fb%2520.svg)',
+	)
+	assert.equal(
 		imageLine('guide.md', 'my assets/guide (1).svg', 'pie diagram', ''),
 		'![pie diagram](<my assets/guide (1).svg>)',
 	)

@@ -8,10 +8,12 @@ import {describeError, UsageError} from './usage-error.ts'
 interface Block {
 	/** Index of the opening fence line in splitLines() of the file. */
 	readonly start: number
-	/** Index of the closing fence line, or the line count when the block is unclosed. */
+	/** Last line to replace, or the line count for a block that runs to EOF. */
 	readonly end: number
-	/** Spaces before the opening fence, for example inside a list item. */
+	/** Preserve the quote markers and spaces when replacing the fence. */
 	readonly indent: string
+	/** Prefix lengths can differ on every line of an indented or quoted block. */
+	readonly columnOffsets?: readonly number[]
 }
 
 interface Diagram {
@@ -32,9 +34,9 @@ interface Fence {
 	readonly source: string
 }
 
-interface CodeBlock extends Block {
-	readonly language: string
-	readonly source: string
+interface CodeBlock {
+	readonly end: number
+	readonly fence?: Fence
 }
 
 interface OpeningFence {
@@ -113,30 +115,63 @@ function parseOpeningFence(line: string): OpeningFence | undefined {
 	}
 }
 
+function unquote(
+	line: string,
+	limit = Infinity,
+): {content: string; depth: number} {
+	let content = line
+	let depth = 0
+	while (depth < limit) {
+		const marker = /^ {0,3}>[ \t]?/u.exec(content)
+		if (marker === null) {
+			break
+		}
+		content = content.slice(marker[0].length)
+		depth += 1
+	}
+	return {content, depth}
+}
+
 function readCodeBlock(
 	lines: readonly string[],
 	start: number,
 ): CodeBlock | undefined {
-	const opening = parseOpeningFence(lines[start] ?? '')
+	const first = lines[start] ?? ''
+	const {content, depth} = unquote(first)
+	const opening = parseOpeningFence(content)
 	if (opening === undefined) {
 		return undefined
 	}
-	const closing = lines.findIndex(
-		(line, lineIndex) => lineIndex > start && opening.closing.test(line),
-	)
-	const end = closing === -1 ? lines.length : closing
-	const indent = new RegExp(`^ {0,${opening.indent.length}}`, 'u')
-	const source = lines
-		.slice(start + 1, end)
-		.map((line) => line.replace(indent, ''))
-		.join('\n')
-	return {
-		end,
-		indent: opening.indent,
-		language: opening.language,
-		source,
-		start,
+	const indent = first.slice(0, first.length - content.length) + opening.indent
+	const spaces = new RegExp(`^ {0,${opening.indent.length}}`, 'u')
+	const source: string[] = []
+	const columnOffsets: number[] = []
+	let end = start + 1
+	for (; end < lines.length; end += 1) {
+		const line = lines[end] ?? ''
+		const inner = unquote(line, depth)
+		if (inner.depth < depth) {
+			// A quoted fence cannot consume text outside its blockquote.
+			end -= 1
+			break
+		}
+		if (opening.closing.test(inner.content)) {
+			break
+		}
+		if (opening.language === FENCE_LANGUAGE) {
+			const code = inner.content.replace(spaces, '')
+			source.push(code)
+			if (indent !== '') {
+				columnOffsets.push(line.length - code.length)
+			}
+		}
 	}
+	if (opening.language !== FENCE_LANGUAGE) {
+		return {end}
+	}
+	const block =
+		indent === '' ? {start, end, indent} : {start, end, indent, columnOffsets}
+	return {end, fence: {block, lineOffset: start + 1, source: source.join('\n')}}
 }
 
 /**
@@ -151,12 +186,8 @@ function extractFences(markdown: string): Fence[] {
 	let index = 0
 	while (index < lines.length) {
 		const block = readCodeBlock(lines, index)
-		if (block !== undefined && block.language === FENCE_LANGUAGE) {
-			fences.push({
-				block: {end: block.end, indent: block.indent, start: block.start},
-				lineOffset: index + 1,
-				source: block.source,
-			})
+		if (block?.fence !== undefined) {
+			fences.push(block.fence)
 		}
 		index = block === undefined ? index + 1 : block.end + 1
 	}
@@ -167,17 +198,20 @@ function isMarkdown(file: string): boolean {
 	return MARKDOWN_EXTENSIONS.has(path.extname(file).toLowerCase())
 }
 
+function markdownDiagrams(file: string, document: string): Diagram[] {
+	return extractFences(document).map((fence, position) => ({
+		block: fence.block,
+		file,
+		index: position + 1,
+		lineOffset: fence.lineOffset,
+		source: fence.source,
+	}))
+}
+
 async function readDiagrams(file: string): Promise<Diagram[]> {
 	const extension = path.extname(file).toLowerCase()
 	if (MARKDOWN_EXTENSIONS.has(extension)) {
-		const fences = extractFences(await readInputFile(file))
-		return fences.map((fence, position) => ({
-			block: fence.block,
-			file,
-			index: position + 1,
-			lineOffset: fence.lineOffset,
-			source: fence.source,
-		}))
+		return markdownDiagrams(file, await readInputFile(file))
 	}
 	if (DIAGRAM_EXTENSIONS.has(extension)) {
 		return [{file, lineOffset: 0, source: await readInputFile(file)}]
@@ -190,6 +224,7 @@ export type {Diagram}
 export {
 	extractFences,
 	isMarkdown,
+	markdownDiagrams,
 	readDiagrams,
 	readInputFile,
 	readsStdin,

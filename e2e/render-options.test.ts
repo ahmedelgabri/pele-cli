@@ -21,6 +21,28 @@ test('font flags set the label fonts and size', () => {
 	assert.match(svg, /var\(--pele-font-mono,Menlo\)/u)
 })
 
+test('--monospace selects the parts drawn with the monospace font', () => {
+	const source = 'sequenceDiagram\n  A->>B: hi there\n'
+	const mono = /class="pele-edge-labels"[^>]*font-family="var\(--_fm\)"/u
+	assert.match(render(source, ['--monospace', 'members,messages']), mono)
+	assert.doesNotMatch(render(source, ['--monospace', 'members']), mono)
+})
+
+test('--config applies Mermaid theme variables', () => {
+	const svg = render('pie\n  "A": 1\n', ['--config', 'theme.json'], {
+		'theme.json': '{"themeVariables":{"pie1":"#abc123"}}',
+	})
+	assert.match(svg, /--pele-series-1:#abc123/u)
+})
+
+test('--id-prefix names Sankey gradients and their references', () => {
+	const svg = render('sankey\nA,B,3\n', ['--id-prefix', 'chart'])
+	assert.match(
+		svg,
+		/<linearGradient id="(?<id>chart-[^"]+)"[^]*url\(#\k<id>\)/u,
+	)
+})
+
 test('--padding adds space around the diagram', () => {
 	const plain = viewBoxSize(render(FLOWCHART))
 	const padded = viewBoxSize(render(FLOWCHART, ['--padding', '40']))

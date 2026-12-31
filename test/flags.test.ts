@@ -103,6 +103,25 @@ const ACCEPTED: ReadonlyArray<readonly string[]> = [
 	['check', '--theme', 'dark', '--help'],
 ]
 
+test('rejects invalid rendering options before reading diagrams', () => {
+	const cwd = workspace({'bad.json': '{', 'array.json': '[]'})
+	for (const [flag, value] of [
+		['--monospace', 'messages,unknown'],
+		['--monospace', ''],
+		['--config', 'bad.json'],
+		['--config', 'array.json'],
+		['--id-prefix', ' '],
+	] as const) {
+		const {code, stdout, stderr} = pele(['check', flag, value], {
+			cwd,
+			input: 'info',
+		})
+		assert.equal(code, 2, value)
+		assert.equal(stdout, '')
+		assert.ok(stderr.startsWith(`pele: ${flag}`), stderr)
+	}
+})
+
 test('accepts flags that work together', () => {
 	const cwd = workspace({'brand.css': '.pele{}'})
 

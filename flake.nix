@@ -77,7 +77,7 @@
                 fi
               '';
               # Changes with every pnpm-lock.yaml change; see the README's Nix section.
-              hash = "sha256-as8cHIGvs6sRTFGjZPM6AhQymFsIZmeC2AvTtc0I5Fs=";
+              hash = "sha256-Whlhu6XwJizm60pL5DlZqMIr9gEVcpqZNn8HZyDiywM=";
             };
 
             nativeBuildInputs = [

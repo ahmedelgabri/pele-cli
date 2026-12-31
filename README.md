@@ -27,12 +27,13 @@ The command is `pele`. In a flake, add the input `github:ahmedelgabri/pele-cli` 
 ```sh
 pele check docs/*.md              # validate every diagram, exit 1 on errors
 pele render diagram.mmd           # writes diagram.svg
+pele render api.mmd --monospace members,attributes
 pele render README.md -o assets   # writes assets/README-1.svg, README-2.svg, ...
 cat flow.mmd | pele render > flow.svg
 pele types                        # diagram types Pele supports
 ```
 
-Inputs are `.mmd` and `.mermaid` files, ` ```mermaid ` blocks in `.md` and `.markdown` files, or stdin. Pele supports every diagram type built into Mermaid 12.1.0, but not plugins such as ZenUML.
+Inputs are `.mmd` and `.mermaid` files, ` ```mermaid ` blocks in `.md` and `.markdown` files, or stdin. Markdown fences can be indented up to three spaces or nested in blockquotes. Pele supports every diagram type built into Mermaid 12.1.0, but not plugins such as ZenUML.
 
 ## Errors and CI
 
@@ -53,7 +54,7 @@ Exit codes: `0` valid, `1` invalid diagrams, `2` usage or file errors. `render` 
 - run: npx -y @ahmedelgabri/pele-cli check README.md docs/*.md
 ```
 
-`--format json` prints the diagram count, every error, and the files written, on stdout.
+`--format json` prints the diagram count, every error, and the files written, on stdout. Each error includes Pele's `type` and Mermaid's `mermaidType` (for example, `flowchart` and `flowchart-v2`). Both are null when no type is detected.
 
 ## Themes
 
@@ -61,6 +62,16 @@ Pele's SVG takes its colors from the page around it. To make a file that keeps i
 
 - `--theme light|dark|auto`: pele.run's palettes, with a background. `auto` follows the viewer's color scheme.
 - `--css <file>`: your own [`--pele-*` variables](https://pele.run/theming), applied after the theme.
+
+Use `--config theme.json` to share Mermaid settings across diagrams. The file contains a JSON object, not a wrapper named `config`. For example, to set the first two pie chart colors:
+
+```json
+{"themeVariables": {"pie1": "#205ea6", "pie2": "#bc5215"}}
+```
+
+Use `--monospace` to select class `members`, ER `attributes`, TreeView `files`, or sequence `messages`. Set the font with `--font-family-mono`.
+
+When embedding SVGs inline, use `--id-prefix chart` to keep SVG IDs distinct. The prefix accepts ASCII letters, digits, underscores and hyphens. With multiple diagrams in one command, the CLI numbers prefixes in input order (`chart-1`, `chart-2`, ...). Use a different prefix for each command.
 
 ## Markdown with images
 
@@ -70,7 +81,7 @@ For places that can't render Mermaid, such as a static site or a package README:
 pele render docs/guide.md -o assets --markdown-out site/guide.md
 ```
 
-`site/guide.md` is a copy of the guide with each diagram replaced by `![<type> diagram](../assets/guide-1.svg)`. Each diagram's source is saved next to its SVG as `.mmd`. Diagrams Pele rejects stay as code. The input is never overwritten.
+`site/guide.md` is a copy of the guide with each diagram replaced by `![<type> diagram](../assets/guide-1.svg)`. Each diagram's source is saved next to its SVG as `.mmd`. Diagrams Pele rejects stay as code. The copy keeps the original indentation and blockquote markers. If two outputs share a path, or an output would overwrite an input (including `--config` or `--css`), the command exits with code `2` before writing anything.
 
 ## Options
 
@@ -81,6 +92,9 @@ pele render docs/guide.md -o assets --markdown-out site/guide.md
 | `--css <file>`                                      | render        | Embed your own CSS after the theme                                     |
 | `--markdown-out <file>`                             | render        | Write a Markdown copy with images ([details](#markdown-with-images))   |
 | `--format text\|json\|github`                       | check, render | How errors are reported ([Errors and CI](#errors-and-ci))              |
+| `--config <file>`                                   | check, render | Mermaid configuration as JSON ([example](#themes))                     |
+| `--id-prefix <prefix>`                              | check, render | Prefix SVG IDs and enable Sankey gradients                             |
+| `--monospace <list>`                                | check, render | Comma-separated `members`, `attributes`, `files`, `messages`           |
 | `--max-width <px>`                                  | check, render | Available width; narrow widths rearrange the layout                    |
 | `--no-auto-direction`                               | check, render | Keep the source direction (needs `--max-width`)                        |
 | `--direction-breakpoint <px>`                       | check, render | Width below which layouts may turn vertical (640; needs `--max-width`) |
@@ -96,7 +110,7 @@ pele render docs/guide.md -o assets --markdown-out site/guide.md
 | `--link-rel <value>`                                | check, render | `rel` attribute of links (`noopener`)                                  |
 | `-h, --help`, `-v, --version`                       |               | Help, or the pele-cli and Pele versions                                |
 
-Defaults are in parentheses. The rows from `--max-width` down map to Pele's [`RenderOptions`](https://pele.run/api#renderoptions). A flag that would have no effect, such as `--theme` with `check` or `--link-rel` with `--no-links`, is an error.
+Defaults are in parentheses. The rows from `--config` down map to Pele's [`RenderOptions`](https://pele.run/api#renderoptions). A flag that would have no effect, such as `--theme` with `check` or `--link-rel` with `--no-links`, is an error.
 
 Without a browser, Pele estimates label widths, so labels in an unusually wide or narrow font may not fit their shapes exactly.
 
