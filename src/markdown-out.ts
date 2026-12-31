@@ -9,14 +9,6 @@ interface Replacement {
 	readonly text: string
 }
 
-/**
- * Builds an image line that points from a Markdown file to an SVG.
- * @param markdownFile - Where the Markdown is written.
- * @param svgFile - The SVG to show.
- * @param alt - Alternative text.
- * @param indent - Indentation of the code block it replaces.
- * @returns The Markdown image line.
- */
 function imageLine(
 	markdownFile: string,
 	svgFile: string,
@@ -33,12 +25,6 @@ function imageLine(
 	return `${indent}![${alt}](${destination})`
 }
 
-/**
- * Replaces line ranges, keeping the document's line endings.
- * @param markdown - The original document.
- * @param replacements - Line ranges as indexes into the document's lines.
- * @returns The rewritten document.
- */
 function replaceBlocks(
 	markdown: string,
 	replacements: readonly Replacement[],

@@ -19,8 +19,6 @@ interface Block {
 interface Diagram {
 	/** Display path, or `<stdin>`. */
 	readonly file: string
-	/** Lines in `file` before the diagram source, used to map Pele error lines back to the file. */
-	readonly lineOffset: number
 	/** 1-based position of the block in a Markdown file. */
 	readonly index?: number
 	/** Set for diagrams from Markdown. */
@@ -30,7 +28,6 @@ interface Diagram {
 
 interface Fence {
 	readonly block: Block
-	readonly lineOffset: number
 	readonly source: string
 }
 
@@ -42,21 +39,15 @@ interface CodeBlock {
 interface OpeningFence {
 	readonly closing: RegExp
 	readonly indent: string
-	readonly language: string
+	readonly mermaid: boolean
 }
 
 const STDIN = '<stdin>'
 const DIAGRAM_EXTENSIONS = new Set(['.mermaid', '.mmd'])
 const MARKDOWN_EXTENSIONS = new Set(['.markdown', '.md'])
-const FENCE_LANGUAGE = 'mermaid'
 const OPENING_FENCE = /^(?<indent> {0,3})(?<fence>`{3,}|~{3,})(?<info>.*)$/u
 
-/**
- * Decides from the arguments alone whether the input is stdin, so usage
- * errors come before any reading.
- * @param files - File arguments; none or a single `-` means stdin.
- * @returns Whether to read stdin.
- */
+// Reject invalid stdin combinations before waiting for input.
 function readsStdin(files: readonly string[]): boolean {
 	if (files.length === 0) {
 		if (process.stdin.isTTY) {
@@ -74,7 +65,7 @@ function readsStdin(files: readonly string[]): boolean {
 }
 
 async function readStdin(): Promise<Diagram[]> {
-	return [{file: STDIN, lineOffset: 0, source: await text(process.stdin)}]
+	return [{file: STDIN, source: await text(process.stdin)}]
 }
 
 async function readInputFile(file: string): Promise<string> {
@@ -85,12 +76,7 @@ async function readInputFile(file: string): Promise<string> {
 	}
 }
 
-/**
- * Splits a document into lines. Block positions index into this, so the
- * Markdown rewriter must split the same way.
- * @param document - The document.
- * @returns Its lines, without line endings.
- */
+// Fence extraction and Markdown replacement must use the same line indexes.
 function splitLines(document: string): string[] {
 	return document.split(/\r?\n/u)
 }
@@ -111,7 +97,7 @@ function parseOpeningFence(line: string): OpeningFence | undefined {
 			'u',
 		),
 		indent,
-		language: info.trim().split(/\s+/u).at(0)?.toLowerCase() ?? '',
+		mermaid: /^\s*mermaid(?:\s|$)/iu.test(info),
 	}
 }
 
@@ -158,7 +144,7 @@ function readCodeBlock(
 		if (opening.closing.test(inner.content)) {
 			break
 		}
-		if (opening.language === FENCE_LANGUAGE) {
+		if (opening.mermaid) {
 			const code = inner.content.replace(spaces, '')
 			source.push(code)
 			if (indent !== '') {
@@ -166,20 +152,15 @@ function readCodeBlock(
 			}
 		}
 	}
-	if (opening.language !== FENCE_LANGUAGE) {
+	if (!opening.mermaid) {
 		return {end}
 	}
 	const block =
 		indent === '' ? {start, end, indent} : {start, end, indent, columnOffsets}
-	return {end, fence: {block, lineOffset: start + 1, source: source.join('\n')}}
+	return {end, fence: {block, source: source.join('\n')}}
 }
 
-/**
- * Finds `mermaid` fenced code blocks, following the CommonMark fence rules.
- * Every fence is tracked, so diagrams quoted inside other code blocks are skipped.
- * @param markdown - The Markdown document.
- * @returns Each diagram with the line number of its opening fence.
- */
+// Skip entire non-Mermaid blocks so examples inside them are not rendered.
 function extractFences(markdown: string): Fence[] {
 	const lines = splitLines(markdown)
 	const fences: Fence[] = []
@@ -203,7 +184,6 @@ function markdownDiagrams(file: string, document: string): Diagram[] {
 		block: fence.block,
 		file,
 		index: position + 1,
-		lineOffset: fence.lineOffset,
 		source: fence.source,
 	}))
 }
@@ -214,7 +194,7 @@ async function readDiagrams(file: string): Promise<Diagram[]> {
 		return markdownDiagrams(file, await readInputFile(file))
 	}
 	if (DIAGRAM_EXTENSIONS.has(extension)) {
-		return [{file, lineOffset: 0, source: await readInputFile(file)}]
+		return [{file, source: await readInputFile(file)}]
 	}
 	const supported = [...DIAGRAM_EXTENSIONS, ...MARKDOWN_EXTENSIONS].join(', ')
 	throw new UsageError(`${file}: unsupported file type (expected ${supported})`)

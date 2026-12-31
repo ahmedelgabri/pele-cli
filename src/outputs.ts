@@ -15,7 +15,6 @@ interface Rendered {
 	readonly type: DiagramType
 }
 
-/** `--markdown-out`: a copy of `input` with diagrams replaced by images. */
 interface MarkdownOut {
 	readonly document: string
 	readonly input: string
@@ -49,13 +48,16 @@ async function destination(file: string): Promise<string> {
 		const {dev, ino} = await stat(file, {bigint: true})
 		return `${dev}:${ino}`
 	} catch (error) {
+		const parent = path.dirname(file)
 		if (
-			path.dirname(file) === file ||
-			!(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+			parent !== file &&
+			error instanceof Error &&
+			'code' in error &&
+			error.code === 'ENOENT'
 		) {
-			throw new UsageError(describeError(error))
+			return path.join(await destination(parent), path.basename(file))
 		}
-		return path.join(await destination(path.dirname(file)), path.basename(file))
+		throw new UsageError(describeError(error))
 	}
 }
 
@@ -65,31 +67,25 @@ async function assertDistinctOutputs(
 	markdown: MarkdownOut | undefined,
 	inputs: readonly string[],
 ): Promise<void> {
-	const files = diagrams.map((diagram) => ({
-		target: outputPath(diagram, outDir),
-		writer: diagram.file,
-	}))
+	const extensions = markdown === undefined ? ['.svg'] : ['.svg', '.mmd']
+	const files = extensions.flatMap((extension) =>
+		diagrams.map((diagram) => ({
+			target: outputPath(diagram, outDir, extension),
+			writer: diagram.file,
+		})),
+	)
 	if (markdown !== undefined) {
-		for (const diagram of diagrams) {
-			files.push({
-				target: outputPath(diagram, outDir, '.mmd'),
-				writer: diagram.file,
-			})
-		}
 		files.push({target: markdown.output, writer: '--markdown-out'})
 	}
 	const inputKeys = new Set(
 		await Promise.all(inputs.map(async (file) => await destination(file))),
 	)
 	const targets = await Promise.all(
-		files.map(async ({target, writer}) => ({
-			target,
-			writer,
-			key: await destination(target),
-		})),
+		files.map(async (file) => ({file, key: await destination(file.target)})),
 	)
 	const writers = new Map<string, string>()
-	for (const {key, target, writer} of targets) {
+	for (const {key, file} of targets) {
+		const {target, writer} = file
 		if (inputKeys.has(key)) {
 			throw new UsageError(`${target} would overwrite an input file`)
 		}
@@ -108,7 +104,6 @@ async function markdownOut(
 	if (output === undefined) {
 		return undefined
 	}
-	// Stdin arrives as [] or ['-'], which this rejects as well.
 	const [input] = files
 	if (files.length !== 1 || input === undefined || !isMarkdown(input)) {
 		throw new UsageError('--markdown-out needs exactly one Markdown input file')
@@ -121,14 +116,7 @@ async function markdownOut(
 	return {input, output, document: await readInputFile(input)}
 }
 
-/**
- * The Markdown copy, and each rendered diagram's source next to its SVG.
- * Blocks Pele rejected stay as code, so the copy keeps everything.
- * @param markdown - Input and output Markdown files.
- * @param rendered - Diagrams from that input that rendered.
- * @param outDir - Where the SVGs go, as given by --out-dir.
- * @returns The files to write.
- */
+// Only replace successful diagrams so rejected blocks keep their source.
 function markdownFiles(
 	markdown: MarkdownOut,
 	rendered: readonly Rendered[],
@@ -136,17 +124,13 @@ function markdownFiles(
 ): OutputFile[] {
 	const replacements: Replacement[] = []
 	for (const {diagram, type} of rendered) {
-		if (diagram.block !== undefined) {
+		const {block} = diagram
+		if (block !== undefined) {
 			const svg = outputPath(diagram, outDir)
 			replacements.push({
-				end: diagram.block.end,
-				start: diagram.block.start,
-				text: imageLine(
-					markdown.output,
-					svg,
-					`${type} diagram`,
-					diagram.block.indent,
-				),
+				start: block.start,
+				end: block.end,
+				text: imageLine(markdown.output, svg, `${type} diagram`, block.indent),
 			})
 		}
 	}
@@ -160,13 +144,6 @@ function markdownFiles(
 	]
 }
 
-/**
- * Writes each rendered SVG, and the Markdown copy when asked for.
- * @param rendered - Diagrams that rendered.
- * @param outDir - --out-dir, or next to each input.
- * @param markdown - --markdown-out.
- * @returns The written files, in order.
- */
 async function writeOutputs(
 	rendered: readonly Rendered[],
 	outDir: string | undefined,
@@ -198,5 +175,5 @@ async function writeOutputs(
 	return files.map(({target}) => target)
 }
 
-export type {MarkdownOut, Rendered}
+export type {Rendered}
 export {assertDistinctOutputs, markdownOut, writeOutputs}

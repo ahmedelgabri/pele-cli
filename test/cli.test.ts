@@ -144,27 +144,22 @@ test('render passes Pele layout and link options through', () => {
 	)
 })
 
-test('render refuses inputs that would overwrite each other', () => {
-	const cwd = workspace({'a.mermaid': 'info\n', 'a.mmd': 'info\n'})
-
-	const {code, stderr} = pele(['render', 'a.mmd', 'a.mermaid', '-o', 'out'], {
-		cwd,
-	})
-
-	assert.equal(code, 2)
-	assert.match(
-		stderr,
-		/^pele: a\.mmd and a\.mermaid would both write out\/a\.svg\n/u,
-	)
-	assert.deepEqual(readdirSync(cwd).toSorted(), ['a.mermaid', 'a.mmd'])
-})
-
 test('rejects duplicate output paths even when one diagram is invalid', () => {
-	const cwd = workspace({'a.mmd': 'info', 'a.mermaid': 'invalid'})
-	const {code, stderr} = pele(['render', 'a.mmd', 'a.mermaid'], {cwd})
-	assert.equal(code, 2)
-	assert.match(stderr, /would both write a\.svg/u)
-	assert.deepEqual(readdirSync(cwd).toSorted(), ['a.mermaid', 'a.mmd'])
+	for (const [source, flags, target] of [
+		['info', ['-o', 'out'], 'out/a.svg'],
+		['invalid', [], 'a.svg'],
+	] as const) {
+		const cwd = workspace({'a.mmd': 'info', 'a.mermaid': source})
+		const {code, stderr} = pele(['render', 'a.mmd', 'a.mermaid', ...flags], {
+			cwd,
+		})
+		assert.equal(code, 2)
+		assert.equal(
+			stderr.split('\n')[0],
+			`pele: a.mmd and a.mermaid would both write ${target}`,
+		)
+		assert.deepEqual(readdirSync(cwd).toSorted(), ['a.mermaid', 'a.mmd'])
+	}
 })
 
 test('Markdown without diagrams is copied unchanged', () => {
@@ -210,25 +205,30 @@ test('rejects a Markdown copy that would overwrite a generated file', () => {
 	}
 })
 
-test('a Markdown copy cannot replace the rendering config or stylesheet', () => {
+test('a Markdown copy cannot replace a config, stylesheet or resolver', () => {
 	const files = {
 		'guide.md': '~~~mermaid\ninfo\n~~~\n',
 		'theme.json': '{}',
 		'theme.css': '.pele{}',
+		'icons.mjs': 'export default () => null',
+		'math.mjs': 'export default () => null',
 	}
 	const cwd = workspace(files)
 	for (const [flag, file] of [
 		['--config', 'theme.json'],
 		['--css', 'theme.css'],
+		['--icon-resolver', 'icons.mjs'],
+		['--math-resolver', 'math.mjs'],
 	] as const) {
+		const input = path.join(cwd, file)
 		const {code, stdout, stderr} = pele(
-			['render', 'guide.md', flag, file, '--markdown-out', file],
+			['render', 'guide.md', flag, input, '--markdown-out', file],
 			{cwd},
 		)
 		assert.equal(code, 2)
 		assert.equal(stdout, '')
-		assert.match(stderr, /would overwrite/u)
-		assert.equal(readFileSync(path.join(cwd, file), 'utf8'), files[file])
+		assert.match(stderr, /would overwrite an input file/u)
+		assert.equal(readFileSync(input, 'utf8'), files[file])
 		assert.deepEqual(readdirSync(cwd).toSorted(), Object.keys(files).toSorted())
 	}
 })

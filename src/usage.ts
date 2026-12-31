@@ -32,6 +32,8 @@ Reporting (check and render):
 
 Pele render options (check and render):
   --config <file>              Mermaid configuration as a JSON object
+  --math-resolver <file>       Run trusted local JavaScript to typeset $$...$$
+  --icon-resolver <file>       Run trusted local JavaScript to draw icons
   --id-prefix <prefix>         SVG ID prefix (numbered for multiple diagrams)
   --monospace <list>           Comma-separated: members, attributes, files, messages
   --max-width <px>             Available width; narrow widths rearrange the layout

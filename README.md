@@ -17,6 +17,7 @@ The command is `pele`. In a flake, add the input `github:ahmedelgabri/pele-cli` 
 - [Usage](#usage)
 - [Errors and CI](#errors-and-ci)
 - [Themes](#themes)
+- [Math and icons](#math-and-icons)
 - [Markdown with images](#markdown-with-images)
 - [Options](#options)
 - [Development](#development)
@@ -54,7 +55,7 @@ Exit codes: `0` valid, `1` invalid diagrams, `2` usage or file errors. `render` 
 - run: npx -y @ahmedelgabri/pele-cli check README.md docs/*.md
 ```
 
-`--format json` prints the diagram count, every error, and the files written, on stdout. Each error includes Pele's `type` and Mermaid's `mermaidType` (for example, `flowchart` and `flowchart-v2`). Both are null when no type is detected.
+`--format json` prints the diagram count, every error, and the files written, on stdout. Each error includes Pele's `type` and Mermaid's `mermaidType`, such as `flowchart` and `flowchart-v2`. Both are `null` if detection fails.
 
 ## Themes
 
@@ -63,7 +64,7 @@ Pele's SVG takes its colors from the page around it. To make a file that keeps i
 - `--theme light|dark|auto`: pele.run's palettes, with a background. `auto` follows the viewer's color scheme.
 - `--css <file>`: your own [`--pele-*` variables](https://pele.run/theming), applied after the theme.
 
-Use `--config theme.json` to share Mermaid settings across diagrams. The file contains a JSON object, not a wrapper named `config`. For example, to set the first two pie chart colors:
+Pass Mermaid settings directly as a JSON object with `--config theme.json`. For example, to set two pie chart colors:
 
 ```json
 {"themeVariables": {"pie1": "#205ea6", "pie2": "#bc5215"}}
@@ -71,7 +72,27 @@ Use `--config theme.json` to share Mermaid settings across diagrams. The file co
 
 Use `--monospace` to select class `members`, ER `attributes`, TreeView `files`, or sequence `messages`. Set the font with `--font-family-mono`.
 
-When embedding SVGs inline, use `--id-prefix chart` to keep SVG IDs distinct. The prefix accepts ASCII letters, digits, underscores and hyphens. With multiple diagrams in one command, the CLI numbers prefixes in input order (`chart-1`, `chart-2`, ...). Use a different prefix for each command.
+For inline SVGs, use a unique `--id-prefix` per command (ASCII letters, digits, underscores and hyphens). With multiple diagrams, `--id-prefix chart` produces `chart-1`, `chart-2`, ... in input order.
+
+## Math and icons
+
+Try the [π](examples/math.mjs) and [circle](examples/icons.mjs) resolvers from the repository root:
+
+```sh
+printf '%s\n' 'flowchart LR' '  A["$$\pi$$"] --> B["fa:fa-circle"]' |
+  pele render --math-resolver ./examples/math.mjs --icon-resolver ./examples/icons.mjs > diagram.svg
+```
+
+Both `check` and `render` accept either flag or both. Pass a local `.mjs`, `.js` or `.cjs` file by absolute path or relative to the working directory. Import any npm packages inside that file.
+
+**Use only trusted modules.** They run with your Node permissions, and Pele inserts their markup directly into the SVG. Never insert untrusted input into markup. Only CLI flags can load modules, not diagrams or `--config`.
+
+Default-export a synchronous function. For asynchronous setup, use top-level `await` in an ES module.
+
+- `--math-resolver`: `(tex, size)` receives the text inside `$$...$$` and the font size in pixels. Return `{svg, width, height}` or `{html, width, height}` with positive dimensions in pixels. Prefer SVG for standalone files.
+- `--icon-resolver`: `(name)` receives an icon name such as `fa:fa-circle`. Return an SVG fragment for a 24 × 24 view box.
+
+Return `null` or `undefined` to use Pele's default for that expression or icon. Without a math resolver, the TeX stays visible. See [Pele's math API](https://pele.run/api#math) for typesetting details.
 
 ## Markdown with images
 
@@ -81,7 +102,7 @@ For places that can't render Mermaid, such as a static site or a package README:
 pele render docs/guide.md -o assets --markdown-out site/guide.md
 ```
 
-`site/guide.md` is a copy of the guide with each diagram replaced by `![<type> diagram](../assets/guide-1.svg)`. Each diagram's source is saved next to its SVG as `.mmd`. Diagrams Pele rejects stay as code. The copy keeps the original indentation and blockquote markers. If two outputs share a path, or an output would overwrite an input (including `--config` or `--css`), the command exits with code `2` before writing anything.
+`site/guide.md` is a copy of the guide with each diagram replaced by `![<type> diagram](../assets/guide-1.svg)`. Each diagram's source is saved next to its SVG as `.mmd`. Diagrams Pele rejects stay as code. The copy keeps the original indentation and blockquote markers. If two outputs share a path, or an output would overwrite an input (including configuration, CSS and resolver files), the command exits with code `2` before writing anything.
 
 ## Options
 
@@ -93,6 +114,8 @@ pele render docs/guide.md -o assets --markdown-out site/guide.md
 | `--markdown-out <file>`                             | render        | Write a Markdown copy with images ([details](#markdown-with-images))   |
 | `--format text\|json\|github`                       | check, render | How errors are reported ([Errors and CI](#errors-and-ci))              |
 | `--config <file>`                                   | check, render | Mermaid configuration as JSON ([example](#themes))                     |
+| `--math-resolver <file>`                            | check, render | Typeset math with trusted [JavaScript](#math-and-icons)                |
+| `--icon-resolver <file>`                            | check, render | Draw icons with trusted [JavaScript](#math-and-icons)                  |
 | `--id-prefix <prefix>`                              | check, render | Prefix SVG IDs and enable Sankey gradients                             |
 | `--monospace <list>`                                | check, render | Comma-separated `members`, `attributes`, `files`, `messages`           |
 | `--max-width <px>`                                  | check, render | Available width; narrow widths rearrange the layout                    |

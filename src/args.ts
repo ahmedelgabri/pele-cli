@@ -4,6 +4,7 @@ import type {MonospacePart, RenderOptions} from 'pele'
 
 import {FORMATS} from './report.ts'
 import type {Format} from './report.ts'
+import {isIcon, isMath, loadResolver} from './resolvers.ts'
 import {readInputFile} from './sources.ts'
 import {assertEmbeddable, THEMES, themeCss} from './theme.ts'
 import {describeError, UsageError} from './usage-error.ts'
@@ -16,6 +17,7 @@ const RENDER_OPTIONS = {
 	'font-family': {type: 'string'},
 	'font-family-mono': {type: 'string'},
 	'font-size': {type: 'string'},
+	'icon-resolver': {type: 'string'},
 	'id-prefix': {type: 'string'},
 	'image-schemes': {type: 'string'},
 	images: {type: 'boolean'},
@@ -23,6 +25,7 @@ const RENDER_OPTIONS = {
 	'link-rel': {type: 'string'},
 	'link-schemes': {type: 'string'},
 	links: {type: 'boolean'},
+	'math-resolver': {type: 'string'},
 	'max-edges': {type: 'string'},
 	'max-width': {type: 'string'},
 	monospace: {type: 'string'},
@@ -167,7 +170,7 @@ async function readConfig(
 }
 
 async function renderOptions(flags: Flags): Promise<RenderOptions> {
-	const options: Omit<Unset<RenderOptions>, 'icons' | 'math' | 'measurer'> = {
+	const options: Omit<Unset<RenderOptions>, 'measurer'> = {
 		autoDirection: flags['auto-direction'],
 		config: await readConfig(flags.config),
 		directionBreakpoint: number(
@@ -192,6 +195,8 @@ async function renderOptions(flags: Flags): Promise<RenderOptions> {
 		outputLimit: number('output-limit', flags['output-limit'], 1),
 		padding: number('padding', flags.padding, 0),
 		responsive: flags.responsive,
+		icons: await loadResolver('icon-resolver', flags['icon-resolver'], isIcon),
+		math: await loadResolver('math-resolver', flags['math-resolver'], isMath),
 	}
 	// Pass only the flags the user set so Pele's own defaults apply to everything else.
 	return Object.fromEntries(

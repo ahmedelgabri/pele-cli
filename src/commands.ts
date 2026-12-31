@@ -5,9 +5,9 @@ import type {Flags} from './args.ts'
 import {KEYWORDS} from './diagram-types.ts'
 import {ExitCode} from './exit-code.ts'
 import {assertDistinctOutputs, markdownOut, writeOutputs} from './outputs.ts'
-import type {MarkdownOut, Rendered} from './outputs.ts'
+import type {Rendered} from './outputs.ts'
 import {report, toProblem} from './report.ts'
-import type {Outcome, Problem} from './report.ts'
+import type {Problem} from './report.ts'
 import {
 	markdownDiagrams,
 	readDiagrams,
@@ -17,11 +17,6 @@ import {
 import type {Diagram} from './sources.ts'
 import {embedStyle} from './theme.ts'
 import {UsageError} from './usage-error.ts'
-
-type Renderer = (
-	source: string,
-	ordinal: number | undefined,
-) => Omit<Rendered, 'diagram'>
 
 async function readInputs(
 	files: readonly string[],
@@ -36,13 +31,22 @@ async function readInputs(
 	return perFile.flat()
 }
 
-/**
- * Renders each diagram, collecting the ones Pele rejects.
- * @param diagrams - Diagrams to render.
- * @param renderSvg - Turns diagram source into SVG markup.
- * @param onRendered - Omit for check so SVGs can be discarded immediately.
- * @returns The problems.
- */
+type Renderer = (diagram: Diagram, ordinal?: number) => Rendered
+
+async function createRenderer(flags: Flags, css = ''): Promise<Renderer> {
+	const options = await renderOptions(flags)
+	const {idPrefix} = options
+	return (diagram, ordinal) => {
+		const scoped =
+			idPrefix === undefined || ordinal === undefined
+				? options
+				: {...options, idPrefix: `${idPrefix}-${ordinal}`}
+		const {svg, type} = render(diagram.source, scoped)
+		return {diagram, svg: css === '' ? svg : embedStyle(svg, css), type}
+	}
+}
+
+// Check needs layout and output-limit errors, but not the generated SVGs.
 function renderEach(
 	diagrams: readonly Diagram[],
 	renderSvg: Renderer,
@@ -51,9 +55,9 @@ function renderEach(
 	const problems: Problem[] = []
 	for (const [index, diagram] of diagrams.entries()) {
 		try {
-			const ordinal = diagrams.length === 1 ? undefined : index + 1
-			const result = renderSvg(diagram.source, ordinal)
-			onRendered?.({diagram, ...result})
+			const ordinal = diagrams.length > 1 ? index + 1 : undefined
+			const result = renderSvg(diagram, ordinal)
+			onRendered?.(result)
 		} catch (error) {
 			if (!(error instanceof PeleError)) {
 				throw error
@@ -64,53 +68,15 @@ function renderEach(
 	return problems
 }
 
-async function createRenderer(flags: Flags, css: string): Promise<Renderer> {
-	const options = await renderOptions(flags)
-	return (source, ordinal) => {
-		const {idPrefix} = options
-		const scoped =
-			idPrefix === undefined || ordinal === undefined
-				? options
-				: {...options, idPrefix: `${idPrefix}-${ordinal}`}
-		const {svg, type} = render(source, scoped)
-		return {svg: css === '' ? svg : embedStyle(svg, css), type}
-	}
-}
-
 function exitCode(problems: readonly Problem[]): number {
 	return problems.length === 0 ? ExitCode.ok : ExitCode.invalid
-}
-
-function renderToStdout(
-	diagrams: readonly Diagram[],
-	renderSvg: Renderer,
-): Outcome {
-	const problems = renderEach(diagrams, renderSvg, ({svg}) => {
-		process.stdout.write(`${svg}\n`)
-	})
-	return {diagrams: diagrams.length, problems}
-}
-
-async function renderToFiles(
-	diagrams: readonly Diagram[],
-	renderSvg: Renderer,
-	outDir: string | undefined,
-	markdown: MarkdownOut | undefined,
-): Promise<Outcome> {
-	const rendered: Rendered[] = []
-	const problems = renderEach(diagrams, renderSvg, (result) => {
-		rendered.push(result)
-	})
-	const written = await writeOutputs(rendered, outDir, markdown)
-	return {diagrams: diagrams.length, problems, written}
 }
 
 async function check(files: readonly string[], flags: Flags): Promise<number> {
 	const format = reportFormat(flags)
 	const fromStdin = readsStdin(files)
-	const renderSvg = await createRenderer(flags, '')
+	const renderSvg = await createRenderer(flags)
 	const diagrams = await readInputs(files, fromStdin)
-	// Check renders rather than only parsing: layout and output limits fail at render time.
 	const problems = renderEach(diagrams, renderSvg)
 	report(format, {diagrams: diagrams.length, problems}, true)
 	return exitCode(problems)
@@ -138,16 +104,28 @@ async function renderCommand(
 			? await readInputs(files, fromStdin)
 			: markdownDiagrams(markdown.input, markdown.document)
 	if (!fromStdin) {
-		const inputs = [...files, flags.config, flags.css].filter(
-			(file) => file !== undefined,
-		)
+		const inputs = [
+			...files,
+			flags.config,
+			flags.css,
+			flags['icon-resolver'],
+			flags['math-resolver'],
+		].filter((file) => file !== undefined)
 		await assertDistinctOutputs(diagrams, outDir, markdown, inputs)
 	}
-	const outcome = fromStdin
-		? renderToStdout(diagrams, renderSvg)
-		: await renderToFiles(diagrams, renderSvg, outDir, markdown)
-	report(format, outcome, false)
-	return exitCode(outcome.problems)
+	const rendered: Rendered[] = []
+	const problems = renderEach(diagrams, renderSvg, (result) => {
+		if (fromStdin) {
+			process.stdout.write(`${result.svg}\n`)
+		} else {
+			rendered.push(result)
+		}
+	})
+	const output = fromStdin
+		? {}
+		: {written: await writeOutputs(rendered, outDir, markdown)}
+	report(format, {diagrams: diagrams.length, problems, ...output}, false)
+	return exitCode(problems)
 }
 
 function listTypes(): number {

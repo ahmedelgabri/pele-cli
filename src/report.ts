@@ -27,7 +27,8 @@ interface Outcome {
 function toProblem(diagram: Diagram, error: Readonly<PeleError>): Problem {
 	const located = error.line > 0
 	// Without a position, a Markdown diagram still points at its opening fence.
-	const line = located ? diagram.lineOffset + error.line : diagram.lineOffset
+	const opening = diagram.block === undefined ? 0 : diagram.block.start + 1
+	const line = located ? opening + error.line : opening
 	const offset = diagram.block?.columnOffsets?.[error.line - 1] ?? 0
 	return {
 		code: error.code,
@@ -117,5 +118,5 @@ function report(
 	}
 }
 
-export type {Format, Outcome, Problem}
+export type {Format, Problem}
 export {FORMATS, report, toProblem}
