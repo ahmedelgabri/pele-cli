@@ -156,4 +156,7 @@ nix build           # the Nix package, in ./result
 
 ## Releasing
 
-Bump `version` in `package.json`, then push a `v<version>` tag. The Publish workflow runs the checks, publishes to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers), and creates the GitHub release with the commits since the previous tag. Trusted publishing needs a one-time setup on npmjs.com: owner `ahmedelgabri`, repository `pele-cli`, workflow `publish.yml`, no environment.
+1. Bump `version` in `package.json`, commit and push to `main`. Wait for CI to pass. This does not publish the package.
+2. Tag that commit `v<version>` and push the tag. The [Publish workflow](.github/workflows/publish.yml) checks the version, builds and tests the package, publishes to npm, then creates the GitHub release from the commit subjects since the previous tag.
+
+The npm [trusted publisher](https://docs.npmjs.com/trusted-publishers) must match `ahmedelgabri/pele-cli`, workflow `publish.yml`, environment `pele-cli-publishing`.
