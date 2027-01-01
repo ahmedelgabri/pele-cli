@@ -37,7 +37,7 @@
 		"format:check": "oxfmt --check",
 		"test": "node --test 'test/**/*.test.ts'",
 		"test:e2e": "node --test --test-global-setup=e2e/global-setup.ts 'e2e/**/*.test.ts'",
-		"check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm test && pnpm run test:e2e",
+		"check": "pnpm run lint --type-check && pnpm run format:check && pnpm test && pnpm run test:e2e",
 		"prepublishOnly": "pnpm run check && pnpm run build"
 	},
 	"dependencies": {
@@ -45,9 +45,10 @@
 	},
 	"devDependencies": {
 		"@types/node": "^24.19.2",
+		"eslint-plugin-no-only-tests": "3.4.0",
 		"oxfmt": "0.72.0",
-		"oxlint": "1.87.0",
-		"oxlint-tsgolint": "7.0.2004",
+		"oxlint": "1.99.0",
+		"tsrs": "7.1.0",
 		"typescript": "7.0.2"
 	},
 	"engines": {

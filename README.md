@@ -143,14 +143,16 @@ The Nix dev shell (`nix develop`, or direnv) provides Node and pnpm. The tests n
 
 ```sh
 pnpm install
-pnpm run check      # tsc, oxlint, oxfmt, unit and e2e tests
+pnpm run check      # Oxlint with type checking, Oxfmt, unit and e2e tests
+pnpm run typecheck  # standalone tsc, also used for the build
 pnpm run test:e2e   # packs and installs the tarball, then tests the installed `pele`
 nix build           # the Nix package, in ./result
 ```
 
+- `check` uses Oxlint with tsrs for lint and type diagnostics in one pass. If you change lint ignores or TypeScript includes, compare `pnpm exec oxlint --debug=files` with `pnpm exec tsc --listFilesOnly` to keep every project TypeScript file covered.
 - The e2e theme tests check colors in a headless Chromium-based browser. Set `PELE_E2E_BROWSER` to choose one; without a browser they are skipped.
 - Each `e2e/fixtures/cases/<case>/` has input files and an `expected.json` with the expected errors and outputs. `e2e/fixtures/types/` has one diagram per Pele type.
-- When `pnpm-lock.yaml` changes, update `pnpmDeps.hash` in `flake.nix`: run `nix build` and copy the `got:` hash. CI fails on a stale hash.
+- After a lockfile change, verify the production dependency hash with `nix build --no-link .#default.pnpmDeps` and repeat with `--rebuild` to check a cached result. On a mismatch, update `pnpmDeps.hash` in `flake.nix` with the `got:` hash. Dev-only changes can leave it unchanged.
 
 ## Releasing
 

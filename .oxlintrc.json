@@ -10,6 +10,7 @@
 		"promise",
 		"jsdoc"
 	],
+	"jsPlugins": ["eslint-plugin-no-only-tests"],
 	"env": {"node": true, "es2024": true},
 	"categories": {
 		"correctness": "error",
@@ -26,6 +27,9 @@
 		"reportUnusedDisableDirectives": "error"
 	},
 	"rules": {
+		"eslint/no-useless-assignment": "error",
+		"import/no-duplicates": "error",
+
 		// For code that must run on ES5 runtimes; this package targets Node 22.
 		"oxc/no-async-await": "off",
 		"oxc/no-optional-chaining": "off",
@@ -65,6 +69,7 @@
 			// Sync fs keeps fixtures simple, and tests import ../src.
 			"files": ["test/**/*.ts", "e2e/**/*.ts"],
 			"rules": {
+				"no-only-tests/no-only-tests": "error",
 				"node/no-sync": "off",
 				"import/no-relative-parent-imports": "off"
 			}
